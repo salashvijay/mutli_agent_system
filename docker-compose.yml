@@ -1,0 +1,169 @@
+"""
+Docker configuration for multi-agent system
+Containerize agents for production deployment
+"""
+
+# Dockerfile for agent system
+dockerfile_content = '''
+FROM python:3.11-slim
+
+# Set working directory
+WORKDIR /app
+
+# Install dependencies
+COPY requirements.txt requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy application files
+COPY agent_system.py agent_system.py
+COPY config.py config.py
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \\
+    CMD python -c "import asyncio; asyncio.run(health_check())"
+
+# Run agent system
+CMD ["python", "agent_system.py"]
+'''
+
+# Docker Compose for multi-agent system with Redis
+docker_compose_content = '''
+version: '3.8'
+
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  intake-agent:
+    build: .
+    environment:
+      - AGENT_TYPE=intake
+      - AGENT_ID=intake-1
+      - REDIS_HOST=redis
+      - LOG_LEVEL=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  validator-agent:
+    build: .
+    environment:
+      - AGENT_TYPE=validator
+      - AGENT_ID=validator-1
+      - REDIS_HOST=redis
+      - LOG_LEVEL=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  assessor-agent:
+    build: .
+    environment:
+      - AGENT_TYPE=assessor
+      - AGENT_ID=assessor-1
+      - REDIS_HOST=redis
+      - LOG_LEVEL=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  authorizer-agent:
+    build: .
+    environment:
+      - AGENT_TYPE=authorizer
+      - AGENT_ID=authorizer-1
+      - REDIS_HOST=redis
+      - LOG_LEVEL=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  notifier-agent:
+    build: .
+    environment:
+      - AGENT_TYPE=notifier
+      - AGENT_ID=notifier-1
+      - REDIS_HOST=redis
+      - LOG_LEVEL=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  orchestrator-api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - ROLE=orchestrator
+      - REDIS_HOST=redis
+      - LOG_LEVEL=INFO
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - agent-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+
+volumes:
+  redis_data:
+
+networks:
+  agent-network:
+    driver: bridge
+'''
+
+print("Docker configuration created")
+print("\nTo run locally:")
+print("  docker-compose up -d")
+print("\nTo stop:")
+print("  docker-compose down")
+print("\nTo scale agents:")
+print("  docker-compose up -d --scale assessor-agent=5")
